@@ -1,5 +1,5 @@
 # Software Requirements Specification: GDG Hub
-Version 1.1 | 24 December 2026 | Release: **5 January 2027** | Hosting: Vercel
+Version 1.1 | 26 December 2026 | Release: **8 January 2027** | Hosting: Vercel
 
 ## 1. Overview
 One web app for our Google Developer Groups chapter (`[CHAPTER NAME]`) with two sections:
@@ -19,11 +19,9 @@ One web app for our Google Developer Groups chapter (`[CHAPTER NAME]`) with two 
 | BE2 | Backend | LMS data logic, storage, attendance, CI |
 
 ## 3. Tech stack and architecture
-- **`apps/web`:** Next.js (App Router, built on React), TypeScript, Tailwind CSS.
-- **`apps/api`:** NestJS REST API, TypeScript.
-- **Supabase:** Postgres, Auth, Storage. **Vercel:** two projects from one repo, one per app.
+One **Next.js** app (App Router, React, TypeScript, Tailwind) for frontend and backend, with **Supabase** (Postgres, Auth, Storage, Row Level Security), Zod for validation and one Vercel project.
 
-The web app uses Supabase **only for login**. All data goes through the API, sending the user's access token as `Authorization: Bearer`. The API verifies the token with Supabase, loads the profile, checks the role, then reads or writes using the secret key.
+Server Components read data. Changes go through **Route Handlers** under `/api`. Both use a Supabase client carrying the user's session, so RLS applies. There is no separate backend service; NestJS can be reconsidered later if there is a clear need.
 
 ## 4. Roles
 | Action | Visitor | Student | Mentor | Lead/Admin |
@@ -107,35 +105,27 @@ All tables have `id uuid` primary key (except `profiles`, keyed to `auth.users.i
 Schema changes live only in `supabase/migrations/`.
 
 ## 8. Security
-- Enable RLS on every table with **no public policies**, so the browser key cannot touch data directly. The API (secret key) bypasses RLS, so **the API enforces section 4**.
-- Every endpoint is protected by default (global auth guard); public ones are marked explicitly. Role guards plus ownership checks: enrolled, assigned, or own record.
-- Validate all input with DTOs (`class-validator`) and a global `ValidationPipe` with `whitelist` and `forbidNonWhitelisted`.
-- Users cannot change their own `role` or `status`. Students cannot change a submission once graded.
-- CORS allows only the web app's URLs. Rate limit `POST /applications` and check its honeypot.
-- Storage: `history` bucket public read; `materials` and `submissions` private. The API issues signed upload and download URLs after checking permission; files go from the browser straight to Storage. Submission path: `course_id/assignment_id/student_id/filename`.
-- Upload limit 10 MB; allow pdf, docx, pptx, zip, png, jpg. Only http/https links.
-- The secret key exists only in the API environment.
+- RLS is **enabled on every table** with explicit policies that follow section 4.
+- Route Handlers also check the signed-in user, role and ownership (enrolled, assigned or own record) and validate input with Zod. Hidden buttons are not security.
+- **RLS and permission checks are tested** for visitor, pending user, student, mentor and admin, including what each must be refused.
+- Visitors may read history tables and submit an application (status forced to pending). Nothing else.
+- Users cannot change their own `role` or `status`. Grades are a separate table students cannot write. Submissions cannot change once graded.
+- Storage: `history` bucket public read, admin write. `materials` and `submissions` are private with Storage policies and signed URLs. Submission path: `course_id/assignment_id/student_id/filename`.
+- Upload limit 10 MB; allow pdf, docx, pptx, zip, png, jpg. Files go from the browser straight to Storage. Only http/https links.
+- The secret key is used only in server code, for invites. Never prefix it `NEXT_PUBLIC_`.
+- Rate limit or honeypot protection on the application form.
 
-## 8a. API endpoints (prefix `/api`)
-| Module | Endpoints | Access |
+## 8a. API (Route Handlers under `/api`)
+| Area | Routes | Access |
 |---|---|---|
-| history | `GET /history/years`, `GET /history/years/:id`, `GET /history/projects/:id` | public |
-| history admin | `POST, PATCH, DELETE` on `/history/years`, `/members`, `/projects` | admin |
-| applications | `POST /applications` | public |
-| applications | `GET /applications`, `POST /applications/:id/approve`, `/reject` | admin |
-| users | `GET /me` | signed in (including pending) |
-| users | `GET /users`, `PATCH /users/:id` | admin |
-| courses | `GET /courses`, `GET /courses/:id` | members, admin |
-| courses | `POST, PATCH /courses`, `POST, DELETE /courses/:id/members` | admin |
-| materials, assignments, announcements | `GET, POST` under `/courses/:id/...`; `PATCH, DELETE` by id | read: members; write: mentor, admin |
-| announcements (all) | `POST /announcements` | admin |
-| submissions | `POST /assignments/:id/submission`, `GET .../submission/me` | enrolled student |
-| grading | `GET /assignments/:id/submissions`, `PUT /submissions/:id/grade` | mentor, admin |
-| attendance | `POST, GET /courses/:id/sessions`, `PUT /sessions/:id/attendance` | mentor, admin |
-| attendance | `GET /courses/:id/attendance/me` | student |
-| files | `POST /files/upload-url`, `POST /files/download-url` | by permission |
-
-Swagger docs at `/api/docs` in development are the contract between frontend and backend.
+| applications | `POST /applications`; approve and reject `POST /applications/:id/...` | public; admin |
+| users | `PATCH /users/:id` | admin |
+| courses and enrollment | `/courses`, `/courses/:id/members` | admin |
+| materials, assignments, announcements | under `/courses/:id/...` | mentor, admin |
+| submissions | `POST /assignments/:id/submission` | enrolled student |
+| grading | `PUT /submissions/:id/grade` | mentor, admin |
+| attendance | `/courses/:id/sessions`, `PUT /sessions/:id/attendance` | mentor, admin |
+| history | `/history/...` changes | admin |
 
 ## 9. Email
 Supabase's built-in email is for testing only and will not deliver to students. Configure **custom SMTP** in Supabase. Simplest without a domain: a chapter Gmail account with an app password (needs 2-step verification). Then raise the Auth email rate limit and send invites in small batches. Invite and reset links go through `/auth/confirm`; set the Site URL and redirect URLs in Supabase.
@@ -156,24 +146,20 @@ Supabase's built-in email is for testing only and will not deliver to students. 
 ## 12. Deployment
 Public GitHub repo in the chapter organization (free Vercel cannot deploy private organization repos). Never commit secrets or real student data. `main` deploys to production. One Supabase project for development and a second for production.
 
-Vercel projects: root directory `apps/web` and `apps/api`.
+Environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_SITE_URL`.
 
-| App | Environment variables |
-|---|---|
-| web | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_API_URL` |
-| api | `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `WEB_URL` |
-
-## 13. Milestones (25 Dec to Tue 5 Jan)
+## 13. Milestones (26 Dec to Fri 8 Jan)
 | Date | Milestone |
 |---|---|
-| 26 Dec | Repo, deploys, database and wireframes ready |
-| 27 Dec | API request and response shapes agreed |
-| 29 Dec | Apply, invite, login and roles work |
-| 2 Jan | All must-have features merged (feature freeze) |
-| 3 Jan | Testing and security check done |
-| 5 Jan | Production release |
+| 27 Dec | Repo, deploy, database and wireframes ready |
+| 28 Dec | API request and response shapes agreed |
+| 31 Dec | Apply, invite, login and roles work |
+| 4 Jan | All must-have features merged (feature freeze) |
+| 6 Jan | Testing and security check done |
+| 7 Jan | Holiday (Genna), no planned work |
+| 8 Jan | Production release |
 
-If behind on 30 December, drop all **S** items.
+If behind on 1 January, drop all **S** items.
 
 ## 14. Acceptance test
 1. A visitor browses history on a phone without logging in.
