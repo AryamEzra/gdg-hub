@@ -31,9 +31,7 @@ As defined in [SRS.md](file:///home/nahom/Projects/work/gdg/gdg-hub/SRS.md):
    ```
 
 2. **Install dependencies** *(once `package.json` is initialized)*:
-   ```bash
-   npm install
-   ```
+   Use the package manager matching the repository's lockfile (e.g., `npm install`, `pnpm install`, or `yarn install`).
 
 3. **Configure environment variables:**
    Create a `.env.local` file in the project root (never commit this file). Use the following placeholders:
