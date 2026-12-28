@@ -1,0 +1,17 @@
+# Proposed CODEOWNERS structure for GDG Hub.
+# Replace the placeholder comments with actual GitHub usernames or team handles
+# (e.g., @gdg-aastu/backend) once repository teams are configured.
+#
+# Reference: SRS.md Section 2 (Team and ownership)
+#
+# Default / Governance
+# * @<pm-or-lead-handle>
+#
+# Database, Migrations, Auth, and Security (BE1 / BE2)
+# /supabase/migrations/ @<be1-handle> @<be2-handle>
+# /src/app/api/ @<be1-handle> @<be2-handle>
+# /docs/backend-contract.md @<be1-handle> @<be2-handle>
+#
+# Frontend & UI (FE1 / FE2 / UX)
+# /src/app/ @<fe1-handle> @<fe2-handle>
+# /src/components/ @<fe1-handle> @<fe2-handle>
