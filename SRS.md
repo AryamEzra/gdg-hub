@@ -1,5 +1,5 @@
 # Software Requirements Specification: GDG Hub
-Version 1.1 | 26 December 2026 | Release: **8 January 2027** | Hosting: Vercel
+Version 1.2 | 26 December 2026 | Release: **8 January 2027** | Hosting: Vercel
 
 ## 1. Overview
 One web app for our Google Developer Groups chapter (`[CHAPTER NAME]`) with two sections:
