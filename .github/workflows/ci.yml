@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  hygiene:
+    name: Repository Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for committed .env files
+        run: |
+          if git ls-files | grep -E '^\.env(\.|$)' | grep -vE '^\.env\.(example|template)$'; then
+            echo "Error: .env files must not be committed."
+            exit 1
+          fi
+
+      - name: Check for NEXT_PUBLIC_SUPABASE_SECRET_KEY
+        run: |
+          if git grep -n "NEXT_PUBLIC_SUPABASE_SECRET_KEY" -- ':!.github/workflows/ci.yml'; then
+            echo "Error: SUPABASE_SECRET_KEY must never be prefixed with NEXT_PUBLIC_."
+            exit 1
+          fi
+
+      - name: Check for merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- ':!.github/workflows/ci.yml'; then
+            echo "Error: Unresolved merge conflict markers found."
+            exit 1
+          fi
+
+  node-checks:
+    name: Next.js Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if package.json exists
+        id: check_pkg
+        run: |
+          if [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Notice: package.json not found yet. Skipping Node.js checks."
+          fi
+
+      - name: Setup Node.js
+        if: steps.check_pkg.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm ci
+
+      - name: Run lint (if defined)
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run lint --if-present
+
+      - name: Run typecheck (if defined)
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run typecheck --if-present
+
+      - name: Run tests (if defined)
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm test --if-present
+
+      - name: Run build (if defined)
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run build --if-present
